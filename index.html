@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Team Presentation Hub</title>
+
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+
+  html,body{
+    width:100%;height:100%;overflow:hidden;
+    background:#faf9ff;
+    font-family:system-ui,-apple-system,sans-serif;
+  }
+
+  #app{
+    width:100%;height:100vh;
+    display:flex;flex-direction:column;
+    align-items:center;justify-content:space-evenly;
+    padding:clamp(8px,2vh,20px) clamp(8px,2vw,24px);
+    gap:clamp(4px,1vh,12px);
+  }
+
+  #header{text-align:center;line-height:1.2}
+
+  #header h1{
+    font-size:clamp(20px,4.5vw,42px);
+    font-weight:700;
+    background:black;
+    -webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;
+    letter-spacing:-0.5px;
+  }
+
+  #header p{
+    font-size:clamp(11px,1.8vw,15px);
+    color:#888;margin-top:2px;
+  }
+
+  #stage-wrap{
+    flex:1;
+    width:100%;max-width:800px;
+    min-height:0;
+    position:relative;
+  }
+
+  #stage{
+    width:100%;height:100%;
+    position:relative;
+    background:#f0eeff;
+    border-radius:clamp(12px,2vw,20px);
+    border:1.5px solid #d8d4f5;
+    overflow:hidden;
+  }
+
+  .bubble{
+    position:absolute;border-radius:50%;
+    display:flex;align-items:center;justify-content:center;
+    font-weight:700;
+    cursor:default;border:2.5px solid transparent;
+    user-select:none;
+  }
+  .bubble.picked{opacity:0.25;filter:grayscale(1);}
+
+  #bottom{
+    display:flex;flex-direction:column;
+    align-items:center;
+    gap:clamp(4px,1vh,10px);
+    width:100%;max-width:800px;
+  }
+
+  #winner-display{
+    min-height:clamp(36px,6vh,64px);
+    display:flex;flex-direction:column;
+    align-items:center;justify-content:center;
+    gap:2px;text-align:center;
+  }
+
+  #winner-name{
+    font-size:clamp(18px,4vw,32px);
+    font-weight:700;color:#3C3489;
+    opacity:0;transition:opacity 0.4s;
+  }
+  #winner-sub{
+    font-size:clamp(11px,1.6vw,14px);
+    color:#888;opacity:0;transition:opacity 0.4s;
+  }
+
+  #pop-btn{
+    padding:clamp(8px,1.5vh,12px) clamp(24px,5vw,48px);
+    font-size:clamp(13px,2.2vw,17px);
+    font-weight:600;
+    background:grey;
+    color:#fff;border:none;
+    border-radius:100px;
+    cursor:pointer;
+    transition:transform 0.15s,opacity 0.15s;
+    box-shadow:0 4px 16px rgba(127,119,221,0.35);
+  }
+  #pop-btn:hover{transform:scale(1.04);opacity:0.92;}
+  #pop-btn:active{transform:scale(0.97);}
+  #pop-btn:disabled{opacity:0.4;cursor:default;transform:none;}
+
+  #chips{
+    display:flex;flex-wrap:wrap;gap:5px;
+    justify-content:center;max-width:100%;
+    min-height:clamp(18px,3vh,28px);
+  }
+  .chip{
+    font-size:clamp(10px,1.4vw,12px);
+    padding:2px 10px;border-radius:20px;
+    background:#EEEDFE;color:#534AB7;
+    border:1px solid #c8c4f5;font-weight:500;
+  }
+
+  #reset-btn{
+    font-size:clamp(11px,1.5vw,13px);
+    color:#aaa;background:none;border:none;
+    cursor:pointer;text-decoration:underline;
+  }
+  #reset-btn:hover{color:#555;}
+
+  .confetti-piece{
+    position:absolute;width:7px;height:7px;
+    border-radius:2px;pointer-events:none;
+    animation:fall 1s ease-in forwards;
+  }
+  @keyframes fall{
+    0%{opacity:1;transform:translateY(0) rotate(0deg)}
+    100%{opacity:0;transform:translateY(110px) rotate(360deg)}
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="header">
+    <h1>Team Presentation Hub</h1>
+    <p>Pop a bubble to reveal who presents next!</p>
+  </div>
+
+  <div id="stage-wrap">
+    <div id="stage"></div>
+  </div>
+
+  <div id="bottom">
+    <div id="winner-display">
+      <div id="winner-name"></div>
+      <div id="winner-sub"></div>
+    </div>
+    <button id="pop-btn">Pop a bubble!</button>
+    <div id="chips"></div>
+    <button id="reset-btn" style="display:none">Reset all</button>
+  </div>
+</div>
+
+<script>
+const NAMES = ["Shaun","Charlton","Chido","Gareth","Stacy","Romeo","Levy","Taku"];
+const COLORS = [
+  {bg:"#EEEDFE",border:"#7F77DD",text:"#3C3489"},
+  {bg:"#E1F5EE",border:"#1D9E75",text:"#085041"},
+  {bg:"#FAECE7",border:"#D85A30",text:"#712B13"},
+  {bg:"#FBEAF0",border:"#D4537E",text:"#72243E"},
+  {bg:"#E6F1FB",border:"#378ADD",text:"#0C447C"},
+  {bg:"#EAF3DE",border:"#639922",text:"#27500A"},
+  {bg:"#FAEEDA",border:"#EF9F27",text:"#633806"},
+  {bg:"#FCEBEB",border:"#E24B4A",text:"#791F1F"}
+];
+
+const stage = document.getElementById("stage");
+const popBtn = document.getElementById("pop-btn");
+const winnerName = document.getElementById("winner-name");
+const winnerSub = document.getElementById("winner-sub");
+const chipsDiv = document.getElementById("chips");
+const resetBtn = document.getElementById("reset-btn");
+
+let bubbles=[], picked=new Set(), animFrames=[], busy=false;
+let W=0, H=0;
+
+function randBetween(a,b){return a+Math.random()*(b-a);}
+
+function getStageSize(){
+  W = stage.offsetWidth;
+  H = stage.offsetHeight;
+}
+
+function getBubbleSize(){
+  const minDim = Math.min(W, H);
+  const base = Math.floor(minDim * 0.185);
+  return [base+4, base, base+6, base+2, base+4, base-2, base+2, base];
+}
+
+function initBubbles(){
+  stage.innerHTML="";
+  bubbles=[];
+  getStageSize();
+  const sizes = getBubbleSize();
+  const placed=[];
+
+  NAMES.forEach((name,i) => {
+    const r = sizes[i]/2;
+    let x,y,tries = 0;
+    do{
+      x = randBetween(r+6,W-r-6);
+      y = randBetween(r+6,H-r-6);
+      tries++;
+    } while(tries < 300&&placed.some(p => {
+      const dx=p.x-x,dy=p.y-y;
+      return Math.sqrt(dx*dx+dy*dy)<r+p.r+8;
+    }));
+    placed.push({x,y,r});
+
+    const el=document.createElement("div");
+    el.className="bubble";
+    const fs = Math.max(11, Math.floor(r*0.52));
+    el.style.cssText=`width:${sizes[i]}px;height:${sizes[i]}px;left:${x-r}px;top:${y-r}px;background:${COLORS[i].bg};border-color:${COLORS[i].border};color:${COLORS[i].border};font-size:${fs}px;`;
+    el.textContent="?";
+    if(picked.has(name)) el.classList.add("picked");
+    stage.appendChild(el);
+
+    const speed = Math.max(0.3, Math.min(0.7, W/1200));
+    const vx=(Math.random()-0.5)*speed*1.2;
+    const vy=(Math.random()-0.5)*speed*1.2;
+    bubbles.push({el,x,y,r,vx,vy,name,i,fs});
+  });
+}
+
+function animate(){
+  bubbles.forEach(b=>{
+    if(picked.has(b.name))return;
+    b.x+=b.vx; b.y+=b.vy;
+    if(b.x-b.r<0){b.x=b.r;b.vx=Math.abs(b.vx);}
+    if(b.x+b.r>W){b.x=W-b.r;b.vx=-Math.abs(b.vx);}
+    if(b.y-b.r<0){b.y=b.r;b.vy=Math.abs(b.vy);}
+    if(b.y+b.r>H){b.y=H-b.r;b.vy=-Math.abs(b.vy);}
+    bubbles.forEach(b2=>{
+      if(b2===b||picked.has(b2.name))return;
+      const dx=b2.x-b.x,dy=b2.y-b.y;
+      const dist=Math.sqrt(dx*dx+dy*dy);
+      const minD=b.r+b2.r+4;
+      if(dist<minD&&dist>0){
+        const nx=dx/dist,ny=dy/dist;
+        const ov=(minD-dist)/2;
+        b.x-=nx*ov;b.y-=ny*ov;
+        b2.x+=nx*ov;b2.y+=ny*ov;
+        const dvx=b.vx-b2.vx,dvy=b.vy-b2.vy;
+        const dot=dvx*nx+dvy*ny;
+        b.vx-=dot*nx;b.vy-=dot*ny;
+        b2.vx+=dot*nx;b2.vy+=dot*ny;
+      }
+    });
+    b.el.style.left=(b.x-b.r)+"px";
+    b.el.style.top=(b.y-b.r)+"px";
+  });
+  animFrames.push(requestAnimationFrame(animate));
+}
+
+function spawnConfetti(x,y,color){
+  for(let i=0;i<18;i++){
+    const c=document.createElement("div");
+    c.className="confetti-piece";
+    c.style.cssText=`left:${x+randBetween(-40,40)}px;top:${y+randBetween(-20,10)}px;background:${color};animation-delay:${randBetween(0,0.2)}s;animation-duration:${randBetween(0.7,1.1)}s`;
+    stage.appendChild(c);
+    setTimeout(()=>c.remove(),1400);
+  }
+}
+
+function doCardFlip(bubble,onDone){
+  const el=bubble.el;
+  const cx=W/2, cy=H/2;
+  const cardW=bubble.r*2+Math.min(40,W*0.06);
+  const cardH=bubble.r*2+Math.min(20,H*0.05);
+  el.style.transition="left 0.35s ease,top 0.35s ease,transform 0.35s ease,width 0.35s ease,height 0.35s ease,border-radius 0.35s ease";
+  el.style.left=(cx-cardW/2)+"px";
+  el.style.top=(cy-cardH/2)+"px";
+  el.style.width=cardW+"px";
+  el.style.height=cardH+"px";
+  el.style.borderRadius="12px";
+  el.style.zIndex="10";
+  el.style.transform="scale(1.12)";
+
+  setTimeout(()=>{
+    el.style.transition="transform 0.15s ease";
+    el.style.transform="scale(1.12) rotateY(90deg)";
+    setTimeout(()=>{
+      spawnConfetti(cx,cy,COLORS[bubble.i].border);
+      el.style.background=COLORS[bubble.i].border;
+      el.style.color="#fff";
+      el.style.fontSize=Math.max(13,Math.floor(bubble.r*0.55))+"px";
+      el.textContent=bubble.name;
+      el.style.transform="scale(1.12) rotateY(0deg)";
+      setTimeout(onDone,300);
+    },150);
+  },400);
+}
+
+function pickOne(){
+  if(busy)return;
+  const remaining=bubbles.filter(b=>!picked.has(b.name));
+  if(remaining.length===0)return;
+  busy=true;
+  popBtn.disabled=true;
+  winnerName.style.opacity="0";
+  winnerSub.style.opacity="0";
+
+  const target=remaining[Math.floor(Math.random()*remaining.length)];
+  bubbles.forEach(b=>{
+    if(b===target)return;
+    b.el.style.transition="opacity 0.3s,transform 0.3s";
+    b.el.style.opacity="0.12";
+    b.el.style.transform="scale(0.88)";
+  });
+
+  setTimeout(()=>{
+    doCardFlip(target,()=>{
+      picked.add(target.name);
+      winnerName.textContent=target.name;
+      winnerSub.textContent="is presenting next!";
+      winnerName.style.opacity="1";
+      winnerSub.style.opacity="1";
+
+      const chip=document.createElement("div");
+      chip.className="chip";
+      chip.textContent=target.name;
+      chipsDiv.appendChild(chip);
+      resetBtn.style.display="inline";
+
+      setTimeout(()=>{
+        bubbles.forEach(b=>{
+          if(b===target){
+            b.el.style.transition="opacity 0.4s,transform 0.4s,left 0.4s,top 0.4s,width 0.4s,height 0.4s,border-radius 0.4s,font-size 0.4s";
+            b.el.style.left=(b.x-b.r)+"px";
+            b.el.style.top=(b.y-b.r)+"px";
+            b.el.style.width=(b.r*2)+"px";
+            b.el.style.height=(b.r*2)+"px";
+            b.el.style.borderRadius="50%";
+            b.el.style.fontSize=b.fs+"px";
+            b.el.style.transform="";
+            b.el.style.zIndex="";
+            b.el.classList.add("picked");
+            b.el.style.background=COLORS[b.i].bg;
+            b.el.style.color=COLORS[b.i].border;
+            b.el.textContent="?";
+          } else {
+            b.el.style.opacity="";
+            b.el.style.transform="";
+          }
+        });
+        busy=false;
+        if(remaining.length>1){
+          popBtn.disabled=false;
+        } else {
+          popBtn.textContent="All done! 🎉";
+          popBtn.disabled=true;
+        }
+      },1200);
+    });
+  },300);
+}
+
+function reset(){
+  animFrames.forEach(cancelAnimationFrame);
+  animFrames=[];
+  picked.clear();
+  chipsDiv.innerHTML="";
+  winnerName.style.opacity="0";
+  winnerSub.style.opacity="0";
+  resetBtn.style.display="none";
+  popBtn.textContent="Pop a bubble!";
+  popBtn.disabled=false;
+  busy=false;
+  initBubbles();
+  animate();
+}
+
+let resizeTimer;
+window.addEventListener("resize",()=>{
+  clearTimeout(resizeTimer);
+  resizeTimer=setTimeout(()=>{
+    animFrames.forEach(cancelAnimationFrame);
+    animFrames=[];
+    initBubbles();
+    animate();
+  },200);
+});
+
+popBtn.onclick=pickOne;
+resetBtn.onclick=reset;
+
+window.addEventListener("load",()=>{
+  initBubbles();
+  animate();
+});
+</script>
+</body>
+</html>
